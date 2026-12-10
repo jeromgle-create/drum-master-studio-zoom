@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, maximum-scale=5.0, user-scalable=yes" />
   <title>DrumMaster Studio — 올인원 드럼 기초 트레이닝</title>
   <style>
     :root {
@@ -414,6 +414,33 @@
     @media (max-width: 640px) {
       .game-hud { grid-template-columns: repeat(2, 1fr); }
     }
+
+    .zoom-control {
+      display: inline-flex;
+      align-items: center;
+      background: var(--panel-light);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .zoom-control button {
+      border: none;
+      border-radius: 0;
+      padding: 8px 10px;
+      background: transparent;
+      min-width: 34px;
+    }
+    .zoom-control button:hover { background: #31425b; }
+    .zoom-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      min-width: 48px;
+      text-align: center;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+      padding: 0 4px;
+    }
   </style>
 </head>
 <body>
@@ -427,6 +454,11 @@
     </div>
   </div>
   <div class="header-actions">
+    <div class="zoom-control" title="화면 배율 조절 (40% ~ 150%)">
+      <button id="btnZoomOut" type="button" aria-label="화면 축소">－</button>
+      <span id="zoomLabel" class="zoom-label" title="클릭하면 100%로 초기화">100%</span>
+      <button id="btnZoomIn" type="button" aria-label="화면 확대">＋</button>
+    </div>
     <button id="btnPlay" class="primary">▶ 재생 시작</button>
     <button id="btnGameMode">🎮 판정 게임 모드: OFF</button>
     <button id="btnMic">🎙️ 마이크 타격 인식: OFF</button>
@@ -1385,6 +1417,27 @@ buildStaffTable();
 buildDrumPads();
 initPresets();
 renderSavedPatterns();
+
+(function initZoomControl() {
+  const MIN_ZOOM = 40;
+  const MAX_ZOOM = 150;
+  const STEP = 10;
+  let currentZoom = parseInt(localStorage.getItem('drummaster_zoom') || '100', 10);
+  if (isNaN(currentZoom) || currentZoom < MIN_ZOOM || currentZoom > MAX_ZOOM) currentZoom = 100;
+
+  const zoomLabel = document.getElementById('zoomLabel');
+  function applyZoom(val) {
+    currentZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, val));
+    document.body.style.zoom = (currentZoom / 100).toString();
+    zoomLabel.textContent = currentZoom + '%';
+    localStorage.setItem('drummaster_zoom', String(currentZoom));
+  }
+
+  document.getElementById('btnZoomOut').addEventListener('click', () => applyZoom(currentZoom - STEP));
+  document.getElementById('btnZoomIn').addEventListener('click', () => applyZoom(currentZoom + STEP));
+  zoomLabel.addEventListener('click', () => applyZoom(100));
+  applyZoom(currentZoom);
+})();
 </script>
 </body>
 </html>
