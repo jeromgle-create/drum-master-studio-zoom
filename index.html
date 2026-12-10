@@ -726,105 +726,291 @@ INSTRUMENTS.forEach(inst => {
 });
 
 let audioCtx = null;
+let masterBus = null;
+let reverbNode = null;
+let sharedNoiseBuffer = null;
+let openHihatGainNode = null;
 
 function ensureAudio() {
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // 마스터 다이나믹스 컴프레서 (동시 타격 시 펀치감 유지 및 클리핑 방지)
+    const compressor = audioCtx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-10, audioCtx.currentTime);
+    compressor.knee.setValueAtTime(12, audioCtx.currentTime);
+    compressor.ratio.setValueAtTime(4, audioCtx.currentTime);
+    compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+    compressor.release.setValueAtTime(0.18, audioCtx.currentTime);
+
+    masterBus = audioCtx.createGain();
+    masterBus.gain.setValueAtTime(0.95, audioCtx.currentTime);
+    masterBus.connect(compressor);
+    compressor.connect(audioCtx.destination);
+
+    // 짧은 어쿠스틱 드럼 룸 앰비언스 (0.38초 임펄스 응답 생성)
+    const irLen = Math.floor(audioCtx.sampleRate * 0.38);
+    const irBuf = audioCtx.createBuffer(2, irLen, audioCtx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const chData = irBuf.getChannelData(ch);
+      for (let i = 0; i < irLen; i++) {
+        const decay = Math.pow(1 - i / irLen, 2.8);
+        chData[i] = (Math.random() * 2 - 1) * decay * 0.35;
+      }
+    }
+    reverbNode = audioCtx.createConvolver();
+    reverbNode.buffer = irBuf;
+    const reverbReturn = audioCtx.createGain();
+    reverbReturn.gain.setValueAtTime(0.28, audioCtx.currentTime);
+    reverbNode.connect(reverbReturn);
+    reverbReturn.connect(masterBus);
+
+    // 공용 화이트 노이즈 버퍼 (2초) 미리 생성
+    const noiseLen = audioCtx.sampleRate * 2;
+    sharedNoiseBuffer = audioCtx.createBuffer(1, noiseLen, audioCtx.sampleRate);
+    const nData = sharedNoiseBuffer.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) {
+      nData[i] = Math.random() * 2 - 1;
+    }
   }
   if (audioCtx.state === 'suspended') {
     audioCtx.resume();
   }
 }
 
-function playDrumSound(instId, time = null) {
-  ensureAudio();
-  const t = time || audioCtx.currentTime;
+function connectWithRoom(node, dryLevel, wetLevel, t) {
+  const dry = audioCtx.createGain();
+  dry.gain.setValueAtTime(dryLevel, t);
+  node.connect(dry);
+  dry.connect(masterBus);
 
-  if (instId === 'kick') {
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(145, t);
-    osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-    gain.gain.setValueAtTime(0.95, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(t);
-    osc.stop(t + 0.33);
-  }
-  else if (instId === 'snare') {
-    const osc = audioCtx.createOscillator();
-    const oscGain = audioCtx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(190, t);
-    osc.frequency.exponentialRampToValueAtTime(85, t + 0.1);
-    oscGain.gain.setValueAtTime(0.55, t);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-    osc.connect(oscGain).connect(audioCtx.destination);
-    osc.start(t);
-    osc.stop(t + 0.17);
-    triggerNoise(t, 0.18, 1200, 'highpass', 0.65);
-  }
-  else if (instId === 'hihat') {
-    triggerNoise(t, 0.055, 7500, 'highpass', 0.38);
-  }
-  else if (instId === 'openhh') {
-    triggerNoise(t, 0.28, 6800, 'highpass', 0.42);
-  }
-  else if (instId === 'crash') {
-    triggerNoise(t, 0.75, 4500, 'highpass', 0.55);
-  }
-  else if (instId === 'ride') {
-    triggerNoise(t, 0.42, 5800, 'bandpass', 0.42);
-  }
-  else if (instId === 'tom1' || instId === 'floortom') {
-    const startFreq = instId === 'tom1' ? 165 : 110;
-    const endFreq = instId === 'tom1' ? 75 : 48;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(startFreq, t);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.22);
-    gain.gain.setValueAtTime(0.75, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(t);
-    osc.stop(t + 0.29);
-  }
-  else if (instId === 'metronome-accent' || instId === 'metronome') {
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(instId === 'metronome-accent' ? 1200 : 880, t);
-    gain.gain.setValueAtTime(0.18, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(t);
-    osc.stop(t + 0.045);
+  if (wetLevel > 0 && reverbNode) {
+    const wet = audioCtx.createGain();
+    wet.gain.setValueAtTime(wetLevel, t);
+    node.connect(wet);
+    wet.connect(reverbNode);
   }
 }
 
-function triggerNoise(t, duration, freq, filterType, volume) {
-  const bufferSize = Math.floor(audioCtx.sampleRate * duration);
-  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < bufferSize; i++) {
-    data[i] = Math.random() * 2 - 1;
-  }
-  const noise = audioCtx.createBufferSource();
-  noise.buffer = buffer;
+function createNoiseSource(t, duration, filterType, freq, q = 1.0, volume = 0.5, endFreq = null) {
+  const src = audioCtx.createBufferSource();
+  src.buffer = sharedNoiseBuffer;
 
   const filter = audioCtx.createBiquadFilter();
   filter.type = filterType;
   filter.frequency.setValueAtTime(freq, t);
+  if (endFreq) {
+    filter.frequency.exponentialRampToValueAtTime(endFreq, t + duration);
+  }
+  filter.Q.setValueAtTime(q, t);
 
   const gain = audioCtx.createGain();
-  gain.gain.setValueAtTime(volume, t);
-  gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+  gain.gain.setValueAtTime(Math.max(0.0001, volume), t);
+  gain.gain.exponentialRampToValueAtTime(0.0008, t + duration);
 
-  noise.connect(filter).connect(gain).connect(audioCtx.destination);
-  noise.start(t);
-  noise.stop(t + duration);
+  src.connect(filter).connect(gain);
+  src.start(t, Math.random() * 0.4, duration + 0.02);
+  src.stop(t + duration + 0.02);
+  return gain;
+}
+
+// 금속성 심벌 배음 뱅크 (어쿠스틱 심벌/하이햇의 쇠 질감 구현)
+function createMetallicCluster(t, baseFreq, duration, filterFreq, volume, roomWet = 0.2, autoConnect = true) {
+  const ratios = [1.0, 1.48, 1.81, 2.54, 2.63, 3.91];
+  const clusterBus = audioCtx.createGain();
+  clusterBus.gain.setValueAtTime(volume, t);
+  clusterBus.gain.exponentialRampToValueAtTime(0.0008, t + duration);
+
+  const hp = audioCtx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.setValueAtTime(filterFreq, t);
+
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(filterFreq * 1.45, t);
+  bp.Q.setValueAtTime(0.85, t);
+
+  ratios.forEach(r => {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(baseFreq * r, t);
+    osc.connect(hp);
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
+  });
+
+  hp.connect(bp).connect(clusterBus);
+  if (autoConnect) connectWithRoom(clusterBus, 1.0, roomWet, t);
+  return clusterBus;
+}
+
+function playDrumSound(instId, time = null) {
+  ensureAudio();
+  const t = time || audioCtx.currentTime;
+  // 미세 휴머니제이션 (타격마다 자연스러운 볼륨/피치 편차)
+  const vel = 0.94 + Math.random() * 0.12;
+  const detune = 0.985 + Math.random() * 0.03;
+
+  if (instId === 'kick') {
+    // 1. 서브 바디 (묵직한 저음 울림)
+    const bodyOsc = audioCtx.createOscillator();
+    const bodyGain = audioCtx.createGain();
+    bodyOsc.type = 'sine';
+    bodyOsc.frequency.setValueAtTime(155 * detune, t);
+    bodyOsc.frequency.exponentialRampToValueAtTime(54, t + 0.055);
+    bodyOsc.frequency.exponentialRampToValueAtTime(41, t + 0.28);
+    bodyGain.gain.setValueAtTime(1.05 * vel, t);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    bodyOsc.connect(bodyGain);
+    connectWithRoom(bodyGain, 1.0, 0.08, t);
+    bodyOsc.start(t);
+    bodyOsc.stop(t + 0.38);
+
+    // 2. 비터(Beater) 펀치 & 어택 클릭
+    const clickOsc = audioCtx.createOscillator();
+    const clickGain = audioCtx.createGain();
+    clickOsc.type = 'triangle';
+    clickOsc.frequency.setValueAtTime(290 * detune, t);
+    clickOsc.frequency.exponentialRampToValueAtTime(75, t + 0.028);
+    clickGain.gain.setValueAtTime(0.55 * vel, t);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+    clickOsc.connect(clickGain);
+    connectWithRoom(clickGain, 0.9, 0.05, t);
+    clickOsc.start(t);
+    clickOsc.stop(t + 0.035);
+
+    const beaterNoise = createNoiseSource(t, 0.022, 'bandpass', 2400, 1.4, 0.38 * vel);
+    connectWithRoom(beaterNoise, 0.85, 0.06, t);
+  }
+  else if (instId === 'snare') {
+    // 1. 드럼 쉘 바디 기음 + 2차 배음
+    const shellOsc1 = audioCtx.createOscillator();
+    const shellGain1 = audioCtx.createGain();
+    shellOsc1.type = 'triangle';
+    shellOsc1.frequency.setValueAtTime(215 * detune, t);
+    shellOsc1.frequency.exponentialRampToValueAtTime(125, t + 0.075);
+    shellGain1.gain.setValueAtTime(0.62 * vel, t);
+    shellGain1.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    shellOsc1.connect(shellGain1);
+    connectWithRoom(shellGain1, 0.95, 0.28, t);
+    shellOsc1.start(t);
+    shellOsc1.stop(t + 0.15);
+
+    const shellOsc2 = audioCtx.createOscillator();
+    const shellGain2 = audioCtx.createGain();
+    shellOsc2.type = 'sine';
+    shellOsc2.frequency.setValueAtTime(340 * detune, t);
+    shellOsc2.frequency.exponentialRampToValueAtTime(185, t + 0.055);
+    shellGain2.gain.setValueAtTime(0.32 * vel, t);
+    shellGain2.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    shellOsc2.connect(shellGain2);
+    connectWithRoom(shellGain2, 0.85, 0.2, t);
+    shellOsc2.start(t);
+    shellOsc2.stop(t + 0.1);
+
+    // 2. 스내피(와이어) 2단 노이즈 (중역 펀치 + 고역 찰랑임)
+    const snareBodyNoise = createNoiseSource(t, 0.16, 'bandpass', 1850, 0.9, 0.72 * vel, 1100);
+    connectWithRoom(snareBodyNoise, 0.9, 0.35, t);
+
+    const snareWireNoise = createNoiseSource(t, 0.21, 'highpass', 4200, 0.7, 0.55 * vel);
+    connectWithRoom(snareWireNoise, 0.85, 0.38, t);
+  }
+  else if (instId === 'hihat') {
+    // 닫힌 하이햇 타격 시 열려 있던 오픈 하이햇 즉시 초크(Choke)
+    if (openHihatGainNode) {
+      try {
+        openHihatGainNode.gain.cancelScheduledValues(t);
+        openHihatGainNode.gain.setValueAtTime(openHihatGainNode.gain.value || 0.2, t);
+        openHihatGainNode.gain.exponentialRampToValueAtTime(0.0005, t + 0.025);
+      } catch (e) {}
+      openHihatGainNode = null;
+    }
+    createMetallicCluster(t, 295 * detune, 0.055, 6500, 0.22 * vel, 0.12);
+    const air = createNoiseSource(t, 0.048, 'highpass', 8200, 0.9, 0.36 * vel);
+    connectWithRoom(air, 0.9, 0.12, t);
+  }
+  else if (instId === 'openhh') {
+    const metal = createMetallicCluster(t, 285 * detune, 0.42, 5600, 0.24 * vel, 0.26, false);
+    const wash = createNoiseSource(t, 0.40, 'highpass', 6800, 0.75, 0.40 * vel);
+    const chokeBus = audioCtx.createGain();
+    chokeBus.gain.setValueAtTime(1.0, t);
+    metal.connect(chokeBus);
+    wash.connect(chokeBus);
+    connectWithRoom(chokeBus, 0.95, 0.28, t);
+    openHihatGainNode = chokeBus;
+  }
+  else if (instId === 'crash') {
+    createMetallicCluster(t, 240 * detune, 1.25, 3400, 0.28 * vel, 0.42);
+    const shimmer = createNoiseSource(t, 1.35, 'highpass', 4600, 0.65, 0.58 * vel, 3200);
+    connectWithRoom(shimmer, 0.9, 0.45, t);
+    const attack = createNoiseSource(t, 0.08, 'bandpass', 7200, 1.1, 0.42 * vel);
+    connectWithRoom(attack, 0.9, 0.25, t);
+  }
+  else if (instId === 'ride') {
+    // 라이드 심벌 스틱 팁 "핑(Ping)" 배음 + 은은한 워시
+    const pingFreqs = [1180, 2640, 4150];
+    pingFreqs.forEach((f, idx) => {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f * detune, t);
+      g.gain.setValueAtTime((idx === 0 ? 0.16 : 0.09) * vel, t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + (idx === 0 ? 0.52 : 0.34));
+      osc.connect(g);
+      connectWithRoom(g, 0.9, 0.3, t);
+      osc.start(t);
+      osc.stop(t + 0.55);
+    });
+    const wash = createNoiseSource(t, 0.48, 'bandpass', 6400, 1.2, 0.32 * vel);
+    connectWithRoom(wash, 0.85, 0.32, t);
+  }
+  else if (instId === 'tom1' || instId === 'floortom') {
+    const isSmall = instId === 'tom1';
+    const startFreq = (isSmall ? 185 : 118) * detune;
+    const endFreq = (isSmall ? 88 : 52) * detune;
+    const decay = isSmall ? 0.28 : 0.38;
+
+    // 1. 헤드 기음
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, t + decay * 0.72);
+    gain.gain.setValueAtTime(0.85 * vel, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    osc.connect(gain);
+    connectWithRoom(gain, 0.95, 0.26, t);
+    osc.start(t);
+    osc.stop(t + decay + 0.02);
+
+    // 2. 쉘/헤드 2차 공명 배음
+    const overtone = audioCtx.createOscillator();
+    const overGain = audioCtx.createGain();
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(startFreq * 1.52, t);
+    overtone.frequency.exponentialRampToValueAtTime(endFreq * 1.45, t + decay * 0.45);
+    overGain.gain.setValueAtTime(0.24 * vel, t);
+    overGain.gain.exponentialRampToValueAtTime(0.001, t + decay * 0.55);
+    overtone.connect(overGain);
+    connectWithRoom(overGain, 0.85, 0.2, t);
+    overtone.start(t);
+    overtone.stop(t + decay * 0.6);
+
+    // 3. 스틱 어택
+    const stickNoise = createNoiseSource(t, 0.024, 'bandpass', isSmall ? 1400 : 950, 1.3, 0.28 * vel);
+    connectWithRoom(stickNoise, 0.85, 0.15, t);
+  }
+  else if (instId === 'metronome-accent' || instId === 'metronome') {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(instId === 'metronome-accent' ? 1320 : 880, t);
+    gain.gain.setValueAtTime(0.18, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+    osc.connect(gain).connect(masterBus);
+    osc.start(t);
+    osc.stop(t + 0.05);
+  }
 }
 
 function buildStaffTable() {
