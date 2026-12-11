@@ -16,3 +16,7 @@
 gh repo create drum-master-studio --public --source=. --remote=origin --push
 vercel --prod --yes
 ```
+
+## 드럼 음원
+- 재생 소리는 `sounds/` 폴더의 실제 드럼 녹음(mp3 8개)을 사용하고, 불러오지 못하면 합성음으로 재생합니다.
+- 출처: FluidR3_GM 사운드폰트 (Frank Wen), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) — [midi-js-soundfonts](https://github.com/paulrosen/midi-js-soundfonts) 변환본

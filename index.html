@@ -749,6 +749,9 @@
   </div>
 
 </div>
+<p style="text-align:center; font-size:0.75rem; color:var(--muted); margin:18px 0 28px;">
+  드럼 음원: FluidR3_GM 사운드폰트 (Frank Wen, CC BY 3.0) · midi-js-soundfonts 변환본
+</p>
 
 <script>
 const INSTRUMENTS = [
@@ -932,6 +935,7 @@ function ensureAudio() {
   if (audioCtx.state === 'suspended') {
     audioCtx.resume();
   }
+  loadDrumSamples();
 }
 
 function connectWithRoom(node, dryLevel, wetLevel, t) {
@@ -1000,12 +1004,63 @@ function createMetallicCluster(t, baseFreq, duration, filterFreq, volume, roomWe
   return clusterBus;
 }
 
+// ===== 실제 드럼 녹음 음원 (FluidR3_GM 사운드폰트, CC BY 3.0) =====
+// sounds/ 폴더의 mp3를 불러오면 그 소리로, 못 불러오면 아래 합성음으로 재생
+const SAMPLE_FILES = {
+  kick: 'C2', snare: 'D2', hihat: 'Gb2', openhh: 'Bb2',
+  crash: 'Db3', ride: 'Eb3', tom1: 'C3', floortom: 'F2'
+};
+const SAMPLE_GAIN = { kick: 1.15, snare: 1.0, hihat: 0.8, openhh: 0.8, crash: 0.75, ride: 0.8, tom1: 1.0, floortom: 1.05 };
+const sampleBuffers = {};
+let samplesRequested = false;
+
+function loadDrumSamples() {
+  if (samplesRequested || !audioCtx) return;
+  samplesRequested = true;
+  Object.entries(SAMPLE_FILES).forEach(([id, file]) => {
+    fetch(`sounds/${file}.mp3`)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(buf => new Promise((ok, no) => audioCtx.decodeAudioData(buf, ok, no)))
+      .then(decoded => { sampleBuffers[id] = decoded; })
+      .catch(() => { /* 실패 시 합성음 유지 */ });
+  });
+}
+
+function chokeOpenHihat(t) {
+  if (!openHihatGainNode) return;
+  try {
+    openHihatGainNode.gain.cancelScheduledValues(t);
+    openHihatGainNode.gain.setValueAtTime(openHihatGainNode.gain.value || 0.2, t);
+    openHihatGainNode.gain.exponentialRampToValueAtTime(0.0005, t + 0.025);
+  } catch (e) {}
+  openHihatGainNode = null;
+}
+
+function playDrumSample(instId, t, vel) {
+  const buffer = sampleBuffers[instId];
+  if (!buffer) return false;
+  if (instId === 'hihat' || instId === 'openhh') chokeOpenHihat(t);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime((SAMPLE_GAIN[instId] || 1) * vel, t);
+  src.connect(gain);
+  connectWithRoom(gain, 1.0, 0.12, t);
+  src.start(t);
+  const len = { crash: 3, ride: 2.5, openhh: 2 }[instId] || 1.2;
+  src.stop(t + len);
+  if (instId === 'openhh') openHihatGainNode = gain;
+  return true;
+}
+
 function playDrumSound(instId, time = null) {
   ensureAudio();
   const t = time || audioCtx.currentTime;
   // 미세 휴머니제이션 (타격마다 자연스러운 볼륨/피치 편차)
   const vel = 0.94 + Math.random() * 0.12;
   const detune = 0.985 + Math.random() * 0.03;
+
+  if (playDrumSample(instId, t, vel)) return;
 
   if (instId === 'kick') {
     // 1. 서브 바디 (묵직한 저음 울림)
