@@ -459,6 +459,79 @@
       box-shadow: 0 0 12px var(--accent-glow);
       transform: scale(0.95);
     }
+
+    .curriculum-panel {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border);
+    }
+    .chapter-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .chapter-tab {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chapter-tab.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .chapter-meta {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .lesson-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-height: 170px;
+      overflow-y: auto;
+      padding: 2px 0;
+    }
+    .lesson-chip {
+      background: var(--panel-light);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .lesson-chip:hover { border-color: var(--accent); }
+    .lesson-chip.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .lesson-page-tag {
+      font-size: 0.7rem;
+      opacity: 0.8;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -525,6 +598,16 @@
           쿵(킥+하이햇) - 치(하이햇) - 딱(스네어+하이햇) - 치(하이햇)
         </div>
       </div>
+    </div>
+
+    <div class="curriculum-panel">
+      <div class="control-row" style="margin-bottom:8px;">
+        <span style="font-size:0.86rem; font-weight:700; color:var(--text);">📘 《드럼베이직》 교재 커리큘럼 (안성욱 저 · 1~7장 전체)</span>
+        <span id="curriculumCountBadge" class="badge">69개 레슨 수록</span>
+      </div>
+      <div class="chapter-tabs" id="chapterTabs"></div>
+      <div class="chapter-meta" id="chapterMetaBox"></div>
+      <div class="lesson-chips" id="lessonChips"></div>
     </div>
 
     <div id="gameHudContainer" style="display:none;">
@@ -1734,7 +1817,215 @@ window.addEventListener('keydown', (e) => {
 
 buildStaffTable();
 buildDrumPads();
+
+const DRUM_BASIC_BOOK = {"book_info": {"title": "Drum Method for Basic", "korean_title": "드럼베이직", "author": "안성욱", "publisher": "드럼스토리 (Drumstory)", "planner": "Groove Line", "editor": "남상훈", "total_pages": 96, "mp3_naming_convention": {"pattern": "{page}p_{rhythm_number}(T{tempo}).mp3", "example": "38p_1-8(T68).mp3", "description": "악보 상단 스피커 아이콘 표시 예제의 음원 파일 찾기 규칙"}}, "counting_system": {"sixteenth_note_base": "x - e - n - a", "patterns": [{"code": "x e n a", "subdivision": "16분음표 4개 전체", "pages": "9-10p"}, {"code": "x e n", "subdivision": "8분음표 + 16분음표 2개 (a 생략)", "pages": "21-22p"}, {"code": "x , n a", "subdivision": "16분음표 + 16분쉼표 + 16분음표 2개 (e 생략)", "pages": "23-24p"}, {"code": "x e , a", "subdivision": "16분음표 2개 + 16분쉼표 + 16분음표 (n 생략, 싱코페이션)", "pages": "25-26p"}, {"code": ", e n a", "subdivision": "16분쉼표 + 16분음표 3개 (x 생략)", "pages": "33p"}], "triplet_base": "1 ti ta, 2 ti ta, 3 ti ta, 4 ti ta", "six_triplet_base": "1, 2, 3, 4, 5, 6"}, "chapters": [{"chapter_number": 1, "title": "Basic Stick Control", "page_range": "3-12p", "goal": "음표 분할(Subdivision) 체득 및 다양한 손 순서(Sticking)의 균일한 간격 유지 (BPM 60~200)", "lessons": [{"page": 5, "topic": "Note Subdivision", "has_audio": false, "tip": "4분음표 간격을 기억하고 연음 변화 시 흔들리지 않도록 주의"}, {"page": 6, "topic": "Quarter Note Control", "has_audio": false, "tip": "표기된 손 순서대로 천천히 정확히 연습하며 마음속으로 카운트"}, {"page": 7, "topic": "Eight Note Control A", "has_audio": false, "tip": "'1n2n3n4n' 카운트하며 8비트 안정감 확보"}, {"page": 8, "topic": "Eight Note Control B", "has_audio": false, "tip": "RR/LL 더블스트로크가 붙지 않도록 주의, BPM 60~200 연습"}, {"page": 9, "topic": "Sixteen Note Control A", "has_audio": false, "tip": "'1ena 2ena 3ena 4ena' 카운트하며 연습"}, {"page": 10, "topic": "Sixteen Note Control B", "has_audio": false, "tip": "손 순서 변경 시 흐름이 끊어지거나 정박 위치가 틀어지지 않게 주의"}, {"page": 11, "topic": "Triplet Note Control", "has_audio": false, "tip": "'1 ti ta' 카운트하며 각 음이 1/3 간격을 유지하도록 연습"}, {"page": 12, "topic": "Six Triplet Note Control", "has_audio": false, "tip": "'1,2,3,4,5,6' 카운트하며 첫 박이 정박에 정확히 오는지 체크"}]}, {"chapter_number": 2, "title": "Basic Rudiment", "page_range": "13-34p", "goal": "쉼표, 점음표, 당김음, 16분음표 리듬 변형 리딩 및 엑센트·다이나믹 컨트롤 숙달", "lessons": [{"page": 15, "topic": "Quarter & Eight Note rudiment", "has_audio": true}, {"page": 16, "topic": "Half, Quarter & Eight Note rudiment", "has_audio": true}, {"page": 17, "topic": "Quarter, Eight & Sixteen Note rudiment A", "has_audio": true}, {"page": 18, "topic": "Quarter, Eight & Sixteen Note rudiment B", "has_audio": true}, {"page": 19, "topic": "Quarter & Eight Note Syncopation rudiment", "has_audio": true}, {"page": 20, "topic": "Accent Note rudiment", "has_audio": true}, {"page": 21, "topic": "'x e n' Sixteen & Eight Note rudiment", "has_audio": true}, {"page": 22, "topic": "'x e n' Sixteen & Variation Note rudiment", "has_audio": true}, {"page": 23, "topic": "'x, n a' Sixteen & Eight Note rudiment", "has_audio": true}, {"page": 24, "topic": "'x, na'/',, n a' Sixteen & Variation Note rudiment", "has_audio": true}, {"page": 25, "topic": "'xe, a' Sixteen & Eight rudiment", "has_audio": true}, {"page": 26, "topic": "'xe, a' Sixteen & Variation Note rudiment", "has_audio": true}, {"page": 27, "topic": "A dot Half & A dot Quarter Note Variation rudiment", "has_audio": true}, {"page": 28, "topic": "A dot Sixteen Note Variation rudiment", "has_audio": true}, {"page": 29, "topic": "Variation rudiment", "has_audio": true}, {"page": 30, "topic": "Accent Variation rudiment", "has_audio": true}, {"page": 31, "topic": "Triplet with Quarter, Eight & Sixteen Note rudiment", "has_audio": true}, {"page": 32, "topic": "Triplet with Quarter Note rudiment", "has_audio": true}, {"page": 33, "topic": "Back Beat & Syncopation Variation rudiment", "has_audio": true}, {"page": 34, "topic": "A Dynamic Mark rudiment (pp ~ ff)", "has_audio": true}]}, {"chapter_number": 3, "title": "A Standard Unit of Groove", "page_range": "35-44p", "goal": "필수로 갖춰야 할 기본 그루브를 비트 단위로 연습", "lessons": [{"page": 37, "topic": "Eight Note groove", "pattern_count": 17, "has_audio": true}, {"page": 38, "topic": "Eight Note groove & Mix Snare rudiment", "pattern_count": 16, "has_audio": true}, {"page": 39, "topic": "Sixteen Bassdrum groove & Quarter Note Hi-hat Beat", "pattern_count": 17, "has_audio": true}, {"page": 40, "topic": "Quarter Note Hi-hat Beat & Triplet groove", "pattern_count": 14, "has_audio": true}, {"page": 41, "topic": "Triplet groove & Shuffle groove", "pattern_count": 15, "has_audio": true}, {"page": 42, "topic": "Sixteen Bassdrum & Mix Snare rudiment groove", "pattern_count": 16, "has_audio": true}, {"page": 43, "topic": "Sixteen Note groove Variation", "pattern_count": 16, "has_audio": true}]}, {"chapter_number": 4, "title": "Preparation for Independence", "page_range": "45-54p", "goal": "양손과 양발의 원활한 움직임과 역할 분리를 위한 파트별 독립 훈련", "lessons": [{"page": 47, "topic": "Snare & Foot Combination", "pattern_count": 6, "has_audio": true}, {"page": 48, "topic": "Bassdrum Beat Division with Quarter Note Foot Hi-hat", "pattern_count": 6, "has_audio": true}, {"page": 49, "topic": "Variation Snare Eight Note Division", "pattern_count": 6, "has_audio": true}, {"page": 50, "topic": "Hi-Hat & Snare Beat 2way Independence", "pattern_count": 6, "has_audio": true}, {"page": 51, "topic": "One Hand Movement For Snare & Tom-Tom", "pattern_count": 7, "has_audio": true}, {"page": 52, "topic": "Both Hand Movement For Snare & Tom-Tom", "pattern_count": 6, "has_audio": true}, {"page": 53, "topic": "Eight Note Hi-hat with Snare & Bassdrum Independence Part I", "pattern_count": 8, "has_audio": true}, {"page": 54, "topic": "Eight Note Hi-hat with Snare & Bassdrum Independence Part II", "pattern_count": 8, "has_audio": true}]}, {"chapter_number": 5, "title": "Basic Fill - In Variation", "page_range": "55-64p", "goal": "2장의 Basic Rudiment를 응용해 그루브 연주 후 한 마디 전체를 솔로(필인)로 전환하는 실전 훈련", "lessons": [{"page": 57, "topic": "Basic fill in (1)", "pattern_count": 6, "has_audio": true}, {"page": 58, "topic": "Basic fill in (2)", "pattern_count": 6, "has_audio": true}, {"page": 59, "topic": "Basic fill in (3)", "pattern_count": 6, "has_audio": true}, {"page": 60, "topic": "Basic fill in (4)", "pattern_count": 6, "has_audio": true}, {"page": 61, "topic": "Basic fill in (5)", "pattern_count": 6, "has_audio": true}, {"page": 62, "topic": "Basic fill in (6)", "pattern_count": 6, "has_audio": true}, {"page": 63, "topic": "Basic fill in (7)", "pattern_count": 6, "has_audio": true}, {"page": 64, "topic": "Basic fill in (8)", "pattern_count": 6, "has_audio": true}]}, {"chapter_number": 6, "title": "Flam & Ruff Rudiment", "page_range": "65-72p", "goal": "꾸밈음(Tap 스트로크) 주법을 스네어 루디먼트에 적용하여 간격과 스틱 높이 조절 훈련", "lessons": [{"page": 67, "topic": "Flam (1)", "has_audio": true}, {"page": 68, "topic": "Flam (2)", "has_audio": true}, {"page": 69, "topic": "Flam (3)", "has_audio": true}, {"page": 70, "topic": "Flam (4)", "has_audio": true}, {"page": 71, "topic": "Flam (5)", "has_audio": true}, {"page": 72, "topic": "Ruff", "has_audio": true}]}, {"chapter_number": 7, "title": "Variation Unit of Groove Method", "page_range": "73-91p", "goal": "하이햇 오픈, 고스트 노트, 리니어 그루브 및 장르별·월드 리듬 종합 습득", "lessons": [{"page": 75, "topic": "Hi-Hat Openings", "pattern_count": 6, "has_audio": true}, {"page": 76, "topic": "Variation Sixteen Snare Note groove", "pattern_count": 6, "has_audio": true}, {"page": 77, "topic": "Shuffle Ghost Note groove", "pattern_count": 6, "has_audio": true}, {"page": 78, "topic": "Snare Ghost Note groove with Hi-hat opening", "pattern_count": 6, "has_audio": true}, {"page": 79, "topic": "Linear groove with 8 beat", "pattern_count": 8, "has_audio": true}, {"page": 80, "topic": "Linear groove with 16 Beat", "pattern_count": 8, "has_audio": true}, {"page": 81, "topic": "Linear Paradiddle groove Part I", "pattern_count": 8, "has_audio": true}, {"page": 82, "topic": "Linear Paradiddle groove Part II", "pattern_count": 8, "has_audio": true}, {"page": 83, "topic": "Funk Patterns", "pattern_count": 8, "has_audio": true}, {"page": 84, "topic": "Jazz Patterns (1)", "pattern_count": 8, "has_audio": true}, {"page": 85, "topic": "Jazz Patterns (2)", "pattern_count": 8, "has_audio": true}, {"page": 86, "topic": "Bolero, Cha-Cha", "genres": ["bolero", "cha-cha"], "pattern_count": 5, "has_audio": true}, {"page": 87, "topic": "Mambo, Samba", "genres": ["mambo", "samba"], "pattern_count": 6, "has_audio": true}, {"page": 88, "topic": "Bossa nova, Calypso", "genres": ["bossa nova", "calypso"], "pattern_count": 6, "has_audio": true}, {"page": 89, "topic": "Groove by Genre Part I", "genres": ["medium rock", "R & B", "fast hard rock", "speed boogie", "slow rock ballad", "soul ballad"], "pattern_count": 6, "has_audio": true}, {"page": 90, "topic": "Groove by Genre Part II", "genres": ["funk", "reggae", "chicago blues shuffle", "halftime shuffle", "slow blues", "swing"], "pattern_count": 6, "has_audio": true}, {"page": 91, "topic": "Groove by Genre Part III", "genres": ["songo", "motown", "disco", "soul", "hip-hop"], "pattern_count": 6, "has_audio": true}]}]};
+
+function buildCurriculumPattern(chapter, lesson) {
+  const p = lesson.page;
+  const ch = chapter.chapter_number;
+  const topic = lesson.topic || '';
+  let bpm = 88;
+  let swing = 0;
+  let steps = { hihat: [0,2,4,6,8,10,12,14], snare: [4,12], kick: [0,8] };
+  let countGuide = '1 e & a  2 e & a  3 e & a  4 e & a';
+
+  if (ch === 1) {
+    bpm = 80;
+    if (p === 5) {
+      steps = { kick: [0,4,8,12], snare: [0, 4,6, 8,9,10,11, 12,13,14,15] };
+      countGuide = '4분(1) → 8분(2 &) → 16분(3 e & a, 4 e & a) 음표 분할';
+    } else if (p === 6) {
+      steps = { kick: [0,4,8,12], snare: [0,4,8,12] };
+      countGuide = '1 - 2 - 3 - 4 (4분음표 균일 스트로크)';
+    } else if (p === 7 || p === 8) {
+      steps = { kick: [0,4,8,12], snare: [0,2,4,6,8,10,12,14] };
+      countGuide = '1 n 2 n 3 n 4 n (8분음표 스틱 컨트롤)';
+    } else if (p === 9 || p === 10) {
+      steps = { kick: [0,4,8,12], snare: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] };
+      countGuide = '1 e n a  2 e n a  3 e n a  4 e n a';
+    } else {
+      swing = 46;
+      steps = { kick: [0,4,8,12], snare: [0,2,4,6,8,10,12,14] };
+      countGuide = '1 ti ta, 2 ti ta, 3 ti ta, 4 ti ta (셔플/3연음 감각)';
+    }
+  } else if (ch === 2) {
+    bpm = 84;
+    if (p === 15 || p === 16) {
+      steps = { kick: [0,4,8,12], snare: [0, 4,6, 8,10, 12] };
+    } else if (p === 17 || p === 18) {
+      steps = { kick: [0,4,8,12], snare: [0,2, 4,5,6,7, 8,10, 12,13,14,15] };
+    } else if (p === 19) {
+      steps = { kick: [0,4,8,12], snare: [0, 2, 6, 8, 10, 14] };
+      countGuide = '정박과 엇박(&)을 오가는 싱코페이션 리딩';
+    } else if (p === 20 || p === 30 || p === 34) {
+      steps = { hihat: [0,2,4,6,8,10,12,14], snare: [0,4,10,12], tom1: [2,6,14], kick: [0,8] };
+      countGuide = '강세(Accent)와 여린 박(Tap)의 높이 조절';
+    } else if (p === 21 || p === 22) {
+      steps = { kick: [0,4,8,12], snare: [0,1,2, 4,5,6, 8,9,10, 12,13,14] };
+      countGuide = 'x e n (16분음표 2개 + 8분음표, a 생략 패턴)';
+    } else if (p === 23 || p === 24) {
+      steps = { kick: [0,4,8,12], snare: [0,2,3, 4,6,7, 8,10,11, 12,14,15] };
+      countGuide = 'x , n a (e 생략 · 16분쉼표 리듬 패턴)';
+    } else if (p === 25 || p === 26) {
+      steps = { kick: [0,4,8,12], snare: [0,1,3, 4,5,7, 8,9,11, 12,13,15] };
+      countGuide = 'x e , a (n 생략 · 싱코페이션 당김음)';
+    } else if (p === 27 || p === 28 || p === 29) {
+      steps = { kick: [0,4,8,12], snare: [0,3, 4,7, 8,11, 12,14] };
+      countGuide = '점음표(Dotted Note) 기반 당김음 리딩';
+    } else if (p === 31 || p === 32) {
+      swing = 48;
+      steps = { kick: [0,4,8,12], snare: [0,2,4,6,8,10,12,14] };
+      countGuide = '1 ti ta, 2 ti ta (3연음 루디먼트)';
+    } else if (p === 33) {
+      steps = { kick: [0,4,8,12], snare: [1,2,3, 5,6,7, 9,10,11, 13,14,15] };
+      countGuide = ', e n a (첫 박 x 생략 · 백비트 싱코페이션)';
+    }
+  } else if (ch === 3) {
+    bpm = 92;
+    if (p === 37) {
+      steps = { hihat: [0,2,4,6,8,10,12,14], snare: [4,12], kick: [0,6,8] };
+    } else if (p === 38) {
+      steps = { hihat: [0,2,4,6,8,10,12,14], snare: [4,11,12], kick: [0,8,10] };
+    } else if (p === 39) {
+      steps = { hihat: [0,4,8,12], snare: [4,12], kick: [0,3,6,8,11,14] };
+      countGuide = '4분음표 하이햇 위 16비트 베이스 킥 분할';
+    } else if (p === 40 || p === 41) {
+      swing = 50; bpm = 86;
+      steps = { hihat: [0,2,4,6,8,10,12,14], snare: [4,12], kick: [0,6,8,14] };
+      countGuide = '셔플(Shuffle) 바운스 그루브';
+    } else {
+      bpm = 96;
+      steps = { hihat: [0,2,4,6,8,10,12,14], snare: [4,9,12,15], kick: [0,3,8,10] };
+    }
+  } else if (ch === 4) {
+    bpm = 85;
+    if (p === 47 || p === 48) {
+      steps = { hihat: [0,4,8,12], snare: [0,2,4,6,8,10,12,14], kick: [0,3,6,8,11,14] };
+    } else if (p === 51 || p === 52) {
+      steps = { hihat: [0,4,8,12], snare: [0,1,4,5], tom1: [8,9], floortom: [12,13], kick: [0,8] };
+    } else {
+      steps = { hihat: [0,2,4,6,8,10,12,14], snare: [4,12], kick: [0,6,10,14] };
+    }
+  } else if (ch === 5) {
+    bpm = 90;
+    const fillIdx = p - 56;
+    if (fillIdx % 3 === 1) {
+      steps = { snare: [0,1,2,3], tom1: [4,5,6,7], floortom: [8,9,10,11], crash: [12], kick: [0,8,12] };
+    } else if (fillIdx % 3 === 2) {
+      steps = { snare: [0,2,3,4], tom1: [6,7,8], floortom: [10,11,12,14], kick: [0,8,12] };
+    } else {
+      steps = { snare: [0,1,4,5], tom1: [8,9], floortom: [12,13,14], crash: [15], kick: [0,4,8,12] };
+    }
+    countGuide = '그루브 후 한 마디 전체 솔로(필인) 전환 연습';
+  } else if (ch === 6) {
+    bpm = 82;
+    steps = { kick: [0,4,8,12], snare: [0,4,8,12], tom1: [3,7,11,15] };
+    countGuide = '꾸밈음(Tap)과 본 음(Full)의 스틱 높이 차이 유지';
+  } else if (ch === 7) {
+    bpm = 98;
+    if (p === 75) {
+      steps = { hihat: [0,2,4,8,10,12], openhh: [6,14], snare: [4,12], kick: [0,8] };
+    } else if (p === 77) {
+      swing = 48; bpm = 88;
+      steps = { hihat: [0,2,4,6,8,10,12,14], snare: [2,4,10,12], kick: [0,8] };
+    } else if (p === 76 || p === 78) {
+      steps = { hihat: [0,2,4,6,8,10,12], openhh: [14], snare: [4,7,9,12,15], kick: [0,8,10] };
+    } else if (p >= 79 && p <= 82) {
+      bpm = 94;
+      steps = { hihat: [0,4,8,12], snare: [2,6,10,14], kick: [1,5,9,13] };
+      countGuide = '손과 발이 동시에 겹치지 않는 리니어(Linear) 그루브';
+    } else if (p === 83) {
+      bpm = 100;
+      steps = { hihat: [0,2,4,6,8,10,12,14], openhh: [14], snare: [4,7,9,12,15], kick: [0,3,6,10] };
+    } else if (p === 84 || p === 85) {
+      bpm = 124; swing = 52;
+      steps = { ride: [0,4,6,8,12,14], hihat: [4,12], snare: [2,10], kick: [0,8] };
+      countGuide = '재즈 스윙 라이드(칭-치기-칭-치기) & 2·4박 풋 하이햇';
+    } else if (p >= 86 && p <= 88) {
+      bpm = 112;
+      steps = { ride: [0,2,4,6,8,10,12,14], snare: [0,3,6,10,12], kick: [0,3,4,7,8,11,12,15] };
+      countGuide = '라틴(보사노바/삼바/맘보) 클라베 패턴 & 오스티나토';
+    } else if (p === 89) {
+      bpm = 104;
+      steps = { crash: [0], hihat: [2,4,6,8,10,12,14], snare: [4,12], kick: [0,6,8,10] };
+    } else if (p === 90) {
+      bpm = 96; swing = 35;
+      steps = { hihat: [0,2,4,6,8,10,12,14], snare: [4,7,9,12], kick: [0,3,8,11] };
+    } else {
+      bpm = 116;
+      steps = { hihat: [0,4,8,12], openhh: [2,6,10,14], snare: [4,12], kick: [0,4,8,12] };
+    }
+  }
+
+  const genreText = lesson.genres ? ` · 장르: ${lesson.genres.join(', ')}` : '';
+  const audioHint = lesson.has_audio ? ` · 🔊 교재 음원(${p}p)` : '';
+  const tipText = lesson.tip || chapter.goal;
+
+  return {
+    id: `db-ch${ch}-p${p}`,
+    category: `드럼베이직 ${ch}장`,
+    name: `${p}p · ${topic}`,
+    bpm,
+    swing,
+    guide: `[${p}p] ${tipText} | 카운팅: ${countGuide}${genreText}${audioHint}`,
+    steps
+  };
+}
+
+function initDrumBasicCurriculum() {
+  const tabsEl = document.getElementById('chapterTabs');
+  const metaEl = document.getElementById('chapterMetaBox');
+  const chipsEl = document.getElementById('lessonChips');
+  if (!tabsEl || !metaEl || !chipsEl) return;
+
+  let activeChapterIdx = 0;
+  let activeLessonPage = null;
+
+  function renderChapters() {
+    tabsEl.innerHTML = '';
+    DRUM_BASIC_BOOK.chapters.forEach((ch, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chapter-tab' + (idx === activeChapterIdx ? ' active' : '');
+      btn.textContent = `${ch.chapter_number}장. ${ch.title}`;
+      btn.addEventListener('click', () => {
+        activeChapterIdx = idx;
+        renderChapters();
+        renderLessons();
+      });
+      tabsEl.appendChild(btn);
+    });
+  }
+
+  function renderLessons() {
+    const ch = DRUM_BASIC_BOOK.chapters[activeChapterIdx];
+    metaEl.innerHTML = `
+      <div><strong>${ch.chapter_number}장 (${ch.page_range})</strong> — ${ch.goal}</div>
+      <span class="badge">${ch.lessons.length}개 레슨</span>
+    `;
+    chipsEl.innerHTML = '';
+    ch.lessons.forEach(lesson => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'lesson-chip' + (activeLessonPage === lesson.page ? ' active' : '');
+      const countBadge = lesson.pattern_count ? ` (${lesson.pattern_count}종)` : '';
+      chip.innerHTML = `<span class="lesson-page-tag">${lesson.page}p</span><span>${lesson.topic}${countBadge}</span>`;
+      chip.addEventListener('click', () => {
+        activeLessonPage = lesson.page;
+        const pat = buildCurriculumPattern(ch, lesson);
+        loadPatternObject(pat);
+        renderLessons();
+      });
+      chipsEl.appendChild(chip);
+    });
+  }
+
+  renderChapters();
+  renderLessons();
+}
+
 initPresets();
+initDrumBasicCurriculum();
 renderSavedPatterns();
 
 (function initZoomControl() {
