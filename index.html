@@ -532,6 +532,38 @@
       opacity: 0.8;
       font-weight: 700;
     }
+
+    .svg-staff-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px 6px;
+      margin-bottom: 12px;
+      overflow-x: auto;
+    }
+    .svg-staff-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      font-size: 0.76rem;
+      color: #475569;
+      font-weight: 700;
+    }
+    .inst-label {
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .inst-label:hover {
+      background: #1e293b;
+    }
+    .staff-table th[id^="step-th-"] {
+      cursor: pointer;
+    }
+    .staff-table th[id^="step-th-"]:hover {
+      background: #334155;
+      color: var(--accent);
+    }
   </style>
 </head>
 <body>
@@ -625,6 +657,7 @@
     <div class="card-header">
       <div class="card-title">2. 오선지 악보 뷰어 & 리듬 메이커 <span class="badge">클릭하여 음표 편집 가능</span></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="btnStaffPlay" class="primary">▶ 악보 바로 연주</button>
         <button id="btnClearGrid">🗑️ 악보 비우기</button>
         <input type="text" id="customPatternName" placeholder="나만의 리듬 이름 입력" style="width:170px;" />
         <button id="btnSavePattern">💾 저장</button>
@@ -634,6 +667,14 @@
           <input type="file" id="importJsonInput" accept=".json" style="display:none;" />
         </label>
       </div>
+    </div>
+
+    <div class="svg-staff-box">
+      <div class="svg-staff-header">
+        <span>🎼 실시간 5선지 드럼 악보 (박자를 클릭하면 해당 마디 음을 바로 들어볼 수 있습니다)</span>
+        <span id="svgStaffBpmBadge">4/4 · 90 BPM</span>
+      </div>
+      <svg id="svgStaff" viewBox="0 0 880 148" style="width:100%; min-width:640px; height:auto; display:block;"></svg>
     </div>
 
     <div class="staff-wrapper">
@@ -1134,7 +1175,9 @@ function buildStaffTable() {
     const th = document.createElement('th');
     th.textContent = STEP_LABELS[s];
     th.id = `step-th-${s}`;
+    th.title = `${STEP_LABELS[s]} 박자 소리 미리듣기`;
     if (s % 4 === 0) th.classList.add('beat-main');
+    th.addEventListener('click', () => previewStep(s));
     headerRow.appendChild(th);
   }
 
@@ -1154,6 +1197,13 @@ function buildStaffTable() {
       </div>
       <button class="mute-btn" id="mute-${inst.id}" title="파트 음소거">M</button>
     `;
+    labelTd.title = `${inst.name} 소리 미리듣기`;
+    labelTd.addEventListener('click', () => {
+      ensureAudio();
+      playDrumSound(inst.id);
+      labelTd.style.color = 'var(--accent)';
+      setTimeout(() => { labelTd.style.color = ''; }, 140);
+    });
     tr.appendChild(labelTd);
 
     for (let s = 0; s < STEPS; s++) {
@@ -1175,6 +1225,129 @@ function buildStaffTable() {
   });
 }
 
+function previewStep(s) {
+  ensureAudio();
+  let played = false;
+  INSTRUMENTS.forEach(inst => {
+    if (!state.muted[inst.id] && state.grid[inst.id].has(s)) {
+      playDrumSound(inst.id);
+      played = true;
+    }
+  });
+  if (!state.isPlaying) {
+    highlightStep(s);
+    setTimeout(() => {
+      if (!state.isPlaying) highlightStep(-1);
+    }, 180);
+  }
+  return played;
+}
+
+function renderSvgStaff() {
+  const svg = document.getElementById('svgStaff');
+  if (!svg) return;
+  const badge = document.getElementById('svgStaffBpmBadge');
+  if (badge) badge.textContent = `4/4 · ${state.bpm} BPM`;
+
+  const lineYs = [46, 60, 74, 88, 102]; // 5선
+  const yMap = {
+    crash: 32,
+    ride: 46,
+    openhh: 39,
+    hihat: 39,
+    tom1: 53,
+    snare: 67,
+    floortom: 81,
+    kick: 95
+  };
+  const startX = 96;
+  const stepW = 47;
+
+  let out = '';
+  out += `<rect id="svgPlayCursor" x="0" y="12" width="32" height="124" rx="6" fill="rgba(56,189,248,0.22)" stroke="#0284c7" stroke-width="1.5" style="display:none;" />`;
+
+  lineYs.forEach(y => {
+    out += `<line x1="16" y1="${y}" x2="862" y2="${y}" stroke="#64748b" stroke-width="1.2" />`;
+  });
+
+  out += `<rect x="26" y="60" width="5" height="28" fill="#0f172a" />`;
+  out += `<rect x="35" y="60" width="5" height="28" fill="#0f172a" />`;
+  out += `<text x="54" y="71" font-size="22" font-weight="800" fill="#0f172a" font-family="serif">4</text>`;
+  out += `<text x="54" y="99" font-size="22" font-weight="800" fill="#0f172a" font-family="serif">4</text>`;
+
+  [0, 4, 8, 12].forEach((b, idx) => {
+    const bx = startX + b * stepW - 14;
+    if (idx > 0) {
+      out += `<line x1="${bx}" y1="46" x2="${bx}" y2="102" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,3" />`;
+    }
+    out += `<text x="${startX + b * stepW}" y="138" font-size="11" font-weight="700" fill="#475569" text-anchor="middle">${idx + 1}</text>`;
+  });
+  out += `<line x1="858" y1="46" x2="858" y2="102" stroke="#0f172a" stroke-width="2" />`;
+  out += `<line x1="862" y1="46" x2="862" y2="102" stroke="#0f172a" stroke-width="3.5" />`;
+
+  const upperInsts = ['crash', 'ride', 'openhh', 'hihat', 'tom1', 'snare', 'floortom'];
+
+  for (let beat = 0; beat < 4; beat++) {
+    const beatSteps = [];
+    for (let i = 0; i < 4; i++) {
+      const s = beat * 4 + i;
+      const activeUpper = upperInsts.filter(id => state.grid[id].has(s));
+      if (activeUpper.length > 0) {
+        beatSteps.push({ s, x: startX + s * stepW + 5 });
+      }
+    }
+    if (beatSteps.length >= 2) {
+      const x1 = beatSteps[0].x;
+      const x2 = beatSteps[beatSteps.length - 1].x;
+      out += `<line x1="${x1}" y1="16" x2="${x2}" y2="16" stroke="#0f172a" stroke-width="3.5" />`;
+      out += `<line x1="${x1}" y1="22" x2="${x2}" y2="22" stroke="#0f172a" stroke-width="2.5" />`;
+    }
+  }
+
+  for (let s = 0; s < STEPS; s++) {
+    const cx = startX + s * stepW;
+    const activeUpper = upperInsts.filter(id => state.grid[id].has(s));
+    const hasKick = state.grid.kick.has(s);
+
+    out += `<rect x="${cx - 14}" y="14" width="32" height="122" fill="transparent" style="cursor:pointer;" data-svg-step="${s}" />`;
+
+    if (activeUpper.length > 0) {
+      const maxY = Math.max(...activeUpper.map(id => yMap[id]));
+      out += `<line x1="${cx + 5}" y1="16" x2="${cx + 5}" y2="${maxY}" stroke="#0f172a" stroke-width="1.6" pointer-events="none" />`;
+
+      activeUpper.forEach(id => {
+        const ny = yMap[id];
+        if (id === 'crash') {
+          out += `<line x1="${cx - 9}" y1="32" x2="${cx + 9}" y2="32" stroke="#475569" stroke-width="1.2" pointer-events="none" />`;
+          out += `<path d="M${cx-5},${ny-5} L${cx+5},${ny+5} M${cx+5},${ny-5} L${cx-5},${ny+5}" stroke="#0284c7" stroke-width="2" pointer-events="none" />`;
+        } else if (id === 'ride') {
+          out += `<polygon points="${cx},${ny-6} ${cx+6},${ny} ${cx},${ny+6} ${cx-6},${ny}" fill="none" stroke="#0284c7" stroke-width="1.8" pointer-events="none" />`;
+        } else if (id === 'hihat' || id === 'openhh') {
+          out += `<path d="M${cx-4.5},${ny-4.5} L${cx+4.5},${ny+4.5} M${cx+4.5},${ny-4.5} L${cx-4.5},${ny+4.5}" stroke="#0284c7" stroke-width="1.9" pointer-events="none" />`;
+          if (id === 'openhh') {
+            out += `<circle cx="${cx}" cy="${ny - 11}" r="3.5" fill="none" stroke="#0284c7" stroke-width="1.5" pointer-events="none" />`;
+          }
+        } else {
+          out += `<ellipse cx="${cx}" cy="${ny}" rx="5.5" ry="4.2" transform="rotate(-18 ${cx} ${ny})" fill="#0f172a" pointer-events="none" />`;
+        }
+      });
+    }
+
+    if (hasKick) {
+      const ky = yMap.kick;
+      out += `<ellipse cx="${cx}" cy="${ky}" rx="5.5" ry="4.2" transform="rotate(-18 ${cx} ${ky})" fill="#d97706" pointer-events="none" />`;
+      out += `<line x1="${cx - 5}" y1="${ky}" x2="${cx - 5}" y2="124" stroke="#d97706" stroke-width="1.6" pointer-events="none" />`;
+    }
+  }
+
+  svg.innerHTML = out;
+  svg.querySelectorAll('[data-svg-step]').forEach(el => {
+    el.addEventListener('click', () => {
+      previewStep(Number(el.getAttribute('data-svg-step')));
+    });
+  });
+}
+
 function renderGridNotes() {
   INSTRUMENTS.forEach(inst => {
     for (let s = 0; s < STEPS; s++) {
@@ -1188,6 +1361,7 @@ function renderGridNotes() {
       }
     }
   });
+  renderSvgStaff();
 }
 
 function toggleCell(instId, step) {
@@ -1312,6 +1486,7 @@ function startSequencer() {
   state.currentStep = -1;
   state.hitSteps.clear();
   document.getElementById('btnPlay').textContent = '⏹ 정지';
+  const sp = document.getElementById('btnStaffPlay'); if (sp) sp.textContent = '⏹ 연주 정지';
   scheduleNextStep();
 }
 
@@ -1319,6 +1494,7 @@ function stopSequencer() {
   state.isPlaying = false;
   clearTimeout(stepTimer);
   document.getElementById('btnPlay').textContent = '▶ 재생 시작';
+  const sp = document.getElementById('btnStaffPlay'); if (sp) sp.textContent = '▶ 악보 바로 연주';
   highlightStep(-1);
 }
 
@@ -1361,6 +1537,15 @@ function highlightStep(activeStep) {
       cell.classList.toggle('playing-col', s === activeStep);
       cell.classList.toggle('active-hit', s === activeStep && state.grid[inst.id].has(s));
     });
+  }
+  const cursor = document.getElementById('svgPlayCursor');
+  if (cursor) {
+    if (activeStep >= 0) {
+      cursor.style.display = 'block';
+      cursor.setAttribute('x', String(96 + activeStep * 47 - 16));
+    } else {
+      cursor.style.display = 'none';
+    }
   }
 }
 
@@ -1616,6 +1801,9 @@ async function analyzeUploadedAudio(file) {
 document.getElementById('btnPlay').addEventListener('click', () => {
   state.isPlaying ? stopSequencer() : startSequencer();
 });
+document.getElementById('btnStaffPlay').addEventListener('click', () => {
+  state.isPlaying ? stopSequencer() : startSequencer();
+});
 
 document.getElementById('btnCountIn').addEventListener('click', () => {
   stopSequencer();
@@ -1656,6 +1844,8 @@ function applyBpm(val, syncInput = true) {
   state.bpm = bpm;
   document.getElementById('bpmSlider').value = String(bpm);
   if (syncInput) document.getElementById('bpmInput').value = String(bpm);
+  const badge = document.getElementById('svgStaffBpmBadge');
+  if (badge) badge.textContent = `4/4 · ${bpm} BPM`;
 }
 
 document.getElementById('bpmSlider').addEventListener('input', (e) => {
