@@ -1757,6 +1757,27 @@ renderSavedPatterns();
   zoomLabel.addEventListener('click', () => applyZoom(100));
   applyZoom(currentZoom);
 })();
+
+// 숫자 입력란 클릭/포커스 시 기존 숫자 전체 블록 선택 (즉시 덮어쓰기 입력 지원)
+document.querySelectorAll('input[type="number"]').forEach((inputEl) => {
+  let justFocused = false;
+  inputEl.addEventListener('focus', () => {
+    justFocused = true;
+    setTimeout(() => {
+      try { inputEl.select(); } catch (e) {}
+    }, 0);
+  });
+  inputEl.addEventListener('mouseup', (e) => {
+    if (justFocused) {
+      e.preventDefault();
+      try { inputEl.select(); } catch (err) {}
+      justFocused = false;
+    }
+  });
+  inputEl.addEventListener('blur', () => {
+    justFocused = false;
+  });
+});
 </script>
 </body>
 </html>
