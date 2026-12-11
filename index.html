@@ -441,6 +441,24 @@
       user-select: none;
       padding: 0 4px;
     }
+
+    .tap-btn {
+      background: linear-gradient(135deg, #1e293b, #334155);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      padding: 5px 11px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.06s, background 0.12s, box-shadow 0.12s;
+    }
+    .tap-btn.tapped {
+      background: var(--accent);
+      color: #0f172a;
+      box-shadow: 0 0 12px var(--accent-glow);
+      transform: scale(0.95);
+    }
   </style>
 </head>
 <body>
@@ -479,11 +497,16 @@
 
     <div class="controls-grid">
       <div class="control-group">
-        <div class="control-row">
-          <span>템포 속도 (BPM)</span>
-          <strong id="bpmDisplay" style="color:var(--accent); font-size:1rem;">90 BPM</strong>
+        <div class="control-row" style="gap:6px; flex-wrap:wrap;">
+          <span>템포 속도 (메트로놈 포함)</span>
+          <div style="display:inline-flex; align-items:center; gap:6px;">
+            <button id="btnTapTempo" type="button" class="tap-btn" title="박자에 맞춰 연속으로 누르면 BPM이 자동 측정됩니다">👆 타핑 (Tap)</button>
+            <input type="number" id="bpmInput" min="30" max="240" step="1" value="90" style="width:68px; text-align:right; font-weight:700; color:var(--accent);" aria-label="템포 BPM 직접 입력" />
+            <strong id="bpmDisplay" style="color:var(--accent); font-size:0.9rem;">BPM</strong>
+          </div>
         </div>
-        <input type="range" id="bpmSlider" min="45" max="180" value="90" />
+        <input type="range" id="bpmSlider" min="30" max="240" value="90" />
+        <div id="tapStatusText" style="font-size:0.75rem; color:var(--muted); margin-top:4px;">슬라이더, 숫자 입력, 또는 [👆 타핑] 버튼을 박자에 맞춰 두드리세요.</div>
       </div>
 
       <div class="control-group">
@@ -1141,9 +1164,7 @@ function loadPatternObject(pattern) {
     }
   });
   if (pattern.bpm) {
-    state.bpm = pattern.bpm;
-    document.getElementById('bpmSlider').value = pattern.bpm;
-    document.getElementById('bpmDisplay').textContent = `${pattern.bpm} BPM`;
+    applyBpm(pattern.bpm);
   }
   if (typeof pattern.swing === 'number') {
     state.swing = pattern.swing;
@@ -1545,10 +1566,75 @@ document.getElementById('btnGameMode').addEventListener('click', (e) => {
 
 document.getElementById('btnMic').addEventListener('click', toggleMicrophone);
 
+function applyBpm(val, syncInput = true) {
+  let bpm = Number(val);
+  if (isNaN(bpm)) return;
+  bpm = Math.max(30, Math.min(240, Math.round(bpm)));
+  state.bpm = bpm;
+  document.getElementById('bpmSlider').value = String(bpm);
+  if (syncInput) document.getElementById('bpmInput').value = String(bpm);
+}
+
 document.getElementById('bpmSlider').addEventListener('input', (e) => {
-  state.bpm = Number(e.target.value);
-  document.getElementById('bpmDisplay').textContent = `${state.bpm} BPM`;
+  applyBpm(e.target.value, true);
 });
+
+const bpmInputEl = document.getElementById('bpmInput');
+bpmInputEl.addEventListener('input', (e) => {
+  const num = Number(e.target.value);
+  if (!isNaN(num) && num >= 30 && num <= 240) {
+    applyBpm(num, false);
+  }
+});
+bpmInputEl.addEventListener('change', (e) => {
+  applyBpm(e.target.value, true);
+});
+
+// 타핑(Tap Tempo) 입력 로직
+(function initTapTempo() {
+  const btn = document.getElementById('btnTapTempo');
+  const statusEl = document.getElementById('tapStatusText');
+  let tapTimes = [];
+  let resetTimer = null;
+
+  function triggerTap() {
+    const now = performance.now();
+    if (tapTimes.length > 0 && now - tapTimes[tapTimes.length - 1] > 2200) {
+      tapTimes = [];
+    }
+    tapTimes.push(now);
+    if (tapTimes.length > 8) tapTimes.shift();
+
+    // 시각적 펄스 및 재생 중이 아닐 때만 가벼운 메트로놈 피드백
+    btn.classList.add('tapped');
+    setTimeout(() => btn.classList.remove('tapped'), 90);
+    if (!state.isPlaying) {
+      playDrumSound('metronome');
+    }
+
+    if (tapTimes.length >= 2) {
+      const avgMs = (tapTimes[tapTimes.length - 1] - tapTimes[0]) / (tapTimes.length - 1);
+      const measuredBpm = Math.round(60000 / avgMs);
+      applyBpm(measuredBpm, true);
+      statusEl.textContent = `타핑 측정 적용됨: ${state.bpm} BPM (${tapTimes.length}회 평균)`;
+      statusEl.style.color = 'var(--accent)';
+    } else {
+      statusEl.textContent = '첫 박자 입력됨 — 계속 박자에 맞춰 눌러주세요...';
+      statusEl.style.color = 'var(--accent)';
+    }
+
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+      statusEl.textContent = '슬라이더, 숫자 입력, 또는 [👆 타핑] 버튼을 박자에 맞춰 두드리세요.';
+      statusEl.style.color = 'var(--muted)';
+    }, 2300);
+  }
+
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerTap();
+  });
+})();
 
 document.getElementById('swingSlider').addEventListener('input', (e) => {
   state.swing = Number(e.target.value);
