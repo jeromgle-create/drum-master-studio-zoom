@@ -562,13 +562,21 @@
       </p>
       <div class="mic-meter-bg">
         <div class="mic-meter-fill" id="micMeterFill"></div>
-        <div class="mic-threshold-marker" id="micThresholdMarker" style="left:35%;"></div>
+        <div class="mic-threshold-marker" id="micThresholdMarker" style="left:85%;"></div>
       </div>
-      <div class="control-row">
-        <span>감지 민감도 임계값 (노란 선 넘으면 타격 인식)</span>
-        <strong id="micThresholdLabel">35%</strong>
+      <div class="control-row" style="font-size:0.78rem; color:var(--muted); margin-bottom:6px;">
+        <span id="micCurrentDbLabel">현재 입력: -60.0 dB</span>
+        <span id="micPeakDbLabel">최근 최대: -60.0 dB</span>
       </div>
-      <input type="range" id="micThresholdSlider" min="8" max="85" value="35" style="margin-top:6px;" />
+      <div class="control-row" style="gap:8px; flex-wrap:wrap;">
+        <span>감지 민감도 임계값 (노란 선 넘으면 인식)</span>
+        <div style="display:inline-flex; align-items:center; gap:5px;">
+          <input type="number" id="micThresholdDbInput" min="-60" max="0" step="1" value="-9" style="width:74px; text-align:right; font-weight:700;" aria-label="임계값 데시벨 직접 입력" />
+          <strong style="color:var(--accent);">dB</strong>
+          <span id="micThresholdLabel" style="font-size:0.78rem; color:var(--muted);">(-9 dB)</span>
+        </div>
+      </div>
+      <input type="range" id="micThresholdSlider" min="-60" max="0" step="1" value="-9" style="margin-top:6px;" />
       <div style="margin-top:10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
         <span style="font-size:0.8rem; color:var(--muted);">마이크 인식 시 기본 매핑 악기:</span>
         <select id="micTargetInst">
@@ -711,7 +719,8 @@ const state = {
   metronome: true,
   gameMode: false,
   micEnabled: false,
-  micThreshold: 0.35,
+  micThreshold: 0.3548,
+  micThresholdDb: -9,
   grid: {},
   muted: {},
   stats: { perfect: 0, good: 0, miss: 0, combo: 0 },
@@ -1382,11 +1391,19 @@ function monitorMicLevel() {
     if (amp > peak) peak = amp;
   }
 
-  const pct = Math.min(100, Math.round(peak * 140));
-  document.getElementById('micMeterFill').style.width = `${pct}%`;
+  const rawDb = peak > 0.001 ? 20 * Math.log10(peak) : -60;
+  const db = Math.max(-60, Math.min(0, rawDb));
+  const pct = ((db + 60) / 60) * 100;
+  document.getElementById('micMeterFill').style.width = `${pct.toFixed(1)}%`;
+  document.getElementById('micCurrentDbLabel').textContent = `현재 입력: ${db.toFixed(1)} dB`;
 
   const now = performance.now();
-  if (peak >= state.micThreshold && now - lastMicHitTime > 95) {
+  if (!window._micPeakHold || db > window._micPeakHold.val || now - window._micPeakHold.ts > 1800) {
+    window._micPeakHold = { val: db, ts: now };
+    document.getElementById('micPeakDbLabel').textContent = `최근 최대: ${db.toFixed(1)} dB`;
+  }
+
+  if (db >= state.micThresholdDb && now - lastMicHitTime > 95) {
     lastMicHitTime = now;
     const targetInst = document.getElementById('micTargetInst').value;
     handleUserHit(targetInst);
@@ -1538,12 +1555,42 @@ document.getElementById('swingSlider').addEventListener('input', (e) => {
   document.getElementById('swingDisplay').textContent = state.swing > 0 ? `${state.swing}% (바운스)` : '0% (스트레이트)';
 });
 
+function applyMicThresholdDb(dbVal, syncInput = true) {
+  let db = Number(dbVal);
+  if (isNaN(db)) return;
+  if (db > 0) db = -db; // 양수 입력 시 자동으로 음수 dBFS로 변환
+  db = Math.max(-60, Math.min(0, Math.round(db)));
+  state.micThresholdDb = db;
+  state.micThreshold = Math.pow(10, db / 20);
+  const markerPct = ((db + 60) / 60) * 100;
+  document.getElementById('micThresholdSlider').value = String(db);
+  if (syncInput) document.getElementById('micThresholdDbInput').value = String(db);
+  document.getElementById('micThresholdLabel').textContent = `(${Math.round(state.micThreshold * 100)}%)`;
+  document.getElementById('micThresholdMarker').style.left = `${markerPct.toFixed(1)}%`;
+  localStorage.setItem('drummaster_mic_db', String(db));
+}
+
 document.getElementById('micThresholdSlider').addEventListener('input', (e) => {
-  const val = Number(e.target.value);
-  state.micThreshold = val / 100;
-  document.getElementById('micThresholdLabel').textContent = `${val}%`;
-  document.getElementById('micThresholdMarker').style.left = `${val}%`;
+  applyMicThresholdDb(e.target.value, true);
 });
+
+const micDbInput = document.getElementById('micThresholdDbInput');
+micDbInput.addEventListener('input', (e) => {
+  const raw = e.target.value.trim();
+  if (raw === '' || raw === '-') return;
+  const num = Number(raw);
+  if (!isNaN(num) && num <= 0 && num >= -60) {
+    applyMicThresholdDb(num, false);
+  }
+});
+micDbInput.addEventListener('change', (e) => {
+  applyMicThresholdDb(e.target.value, true);
+});
+
+(function initSavedMicDb() {
+  const savedDb = localStorage.getItem('drummaster_mic_db');
+  applyMicThresholdDb(savedDb !== null ? Number(savedDb) : -9, true);
+})();
 
 document.getElementById('btnClearGrid').addEventListener('click', () => {
   INSTRUMENTS.forEach(inst => state.grid[inst.id].clear());
